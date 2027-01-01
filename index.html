@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NexaGrab, downloader video dan audio</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef1ff;--card:#fff;--ink:#0a0a0a;--blue:#3451ff;--yellow:#ffd60a;--pink:#ff7aa8;--green:#5be49b}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#13152a;--card:#1f2240;--ink:#f4f5ff}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Bricolage Grotesque",system-ui,sans-serif;background:var(--bg);color:var(--ink);font-weight:500;line-height:1.5}
+.wrap{max-width:720px;margin:auto;padding:20px 16px 48px}
+header,.logo,.chips,.btn,h2,.step,footer{display:flex;align-items:center;gap:10px}
+header{justify-content:space-between}
+.logo{font-weight:800;font-size:1.3rem}
+.box{background:var(--card);border:3px solid var(--ink);box-shadow:6px 6px 0 var(--ink);border-radius:6px;padding:16px}
+.tile{display:inline-grid;place-items:center;width:42px;height:42px;border:3px solid var(--ink);background:var(--yellow);color:#000;flex:none}
+h1{font-size:clamp(2.2rem,9vw,4rem);line-height:1;font-weight:800;margin:40px 0 12px;letter-spacing:-.02em}
+h2{font-size:1.2rem;margin-bottom:12px}
+.field{display:flex;align-items:center;gap:8px;border:3px solid var(--ink);padding:0 10px;margin-bottom:12px}
+input{flex:1;min-width:0;border:0;background:none;color:inherit;font:inherit;padding:14px 0;outline:0}
+.field:focus-within{outline:4px solid var(--blue)}
+.row{display:grid;grid-template-columns:auto 1fr;gap:12px}
+.btn{justify-content:center;font:inherit;font-weight:800;color:#000;background:var(--yellow);border:3px solid var(--ink);box-shadow:4px 4px 0 var(--ink);padding:11px 16px;cursor:pointer;text-decoration:none}
+.btn:active{transform:translate(4px,4px);box-shadow:none}
+.btn:focus-visible{outline:4px solid var(--blue);outline-offset:3px}
+.btn:disabled{opacity:.6;cursor:wait}
+.blue{background:var(--blue);color:#fff}.pink{background:var(--pink)}.green{background:var(--green)}.white{background:#fff}
+.chips{flex-wrap:wrap;margin:24px 0}
+.chips span{display:flex;gap:6px;align-items:center;border:2px solid var(--ink);padding:4px 10px;background:var(--card)}
+#out{display:grid;gap:18px;margin:28px 0}
+#out img{width:100%;max-height:420px;object-fit:contain;border:3px solid var(--ink);margin-bottom:12px;background:#000}
+.list{display:grid;gap:12px;margin-top:14px}
+.err{border-top:14px solid var(--pink)}
+pre{overflow:auto;max-height:260px;font-size:.75rem;margin-top:10px}
+summary{cursor:pointer;font-weight:800}
+.steps{display:grid;gap:14px;margin-top:32px}
+footer{justify-content:center;margin-top:36px}
+svg{width:20px;height:20px;flex:none}
+.spin svg{animation:r 1s linear infinite}@keyframes r{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin svg{animation:none}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <div class="logo"><span class="tile"><i data-lucide="download"></i></span>NexaGrab</div>
+    <span class="tile" style="background:var(--green)"><i data-lucide="zap"></i></span>
+  </header>
+
+  <h1>Tempel link, ambil medianya.</h1>
+  <p>Unduh video, audio, dan foto dari link media sosial.</p>
+
+  <div class="chips">
+    <span><i data-lucide="video"></i>Video</span>
+    <span><i data-lucide="music"></i>Audio</span>
+    <span><i data-lucide="image"></i>Foto</span>
+  </div>
+
+  <form class="box" id="form">
+    <label class="field">
+      <i data-lucide="link"></i>
+      <input id="url" type="url" required placeholder="https://vt.tiktok.com/..." aria-label="Link media">
+    </label>
+    <div class="row">
+      <button type="button" class="btn white" id="paste"><i data-lucide="clipboard-paste"></i>Tempel</button>
+      <button class="btn blue" id="go"><i data-lucide="search"></i>Ambil media</button>
+    </div>
+  </form>
+
+  <section id="out" aria-live="polite"></section>
+
+  <section class="steps">
+    <div class="box step"><span class="tile"><i data-lucide="copy"></i></span>Salin link dari aplikasi.</div>
+    <div class="box step"><span class="tile" style="background:var(--pink)"><i data-lucide="clipboard-paste"></i></span>Tempel di kolom, lalu tekan Ambil media.</div>
+    <div class="box step"><span class="tile" style="background:var(--green)"><i data-lucide="download"></i></span>Pilih file dan unduh.</div>
+  </section>
+
+  <footer><i data-lucide="shield-check"></i>Unduh hanya konten yang boleh Anda simpan.</footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+<script>
+const API = 'https://api.nexadev.my.id/api/aio?url=';
+const $ = id => document.getElementById(id);
+const icons = () => window.lucide && lucide.createIcons();
+let timer;
+
+// Semua teks dari API dimasukkan lewat textContent agar aman
+function el(tag, cls, icon, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (icon) { const i = document.createElement('i'); i.dataset.lucide = icon; e.append(i); }
+  if (text) e.append(text);
+  return e;
+}
+
+// Struktur respons sukses belum diketahui, jadi cari semua URL di dalam JSON
+function walk(v, path = '', hint = '', out = { links: [], title: '' }) {
+  if (typeof v === 'string') {
+    if (/^https?:\/\//i.test(v)) out.links.push({ url: v, key: (path + ' ' + hint).toLowerCase() });
+    else if (!out.title && /(^|\.)(title|caption|desc|description)$/i.test(path)) out.title = v;
+  } else if (v && typeof v === 'object') {
+    const h = [v.type, v.quality, v.resolution, v.label, v.ext, v.extension].filter(x => typeof x === 'string' || typeof x === 'number').join(' ');
+    for (const [k, x] of Object.entries(v)) walk(x, path ? path + '.' + k : k, h || hint, out);
+  }
+  return out;
+}
+
+function kind({ url, key }) {
+  const u = url.split('?')[0].toLowerCase();
+  if (/avatar|profile|author|source|original/.test(key)) return null;
+  if (/thumb|cover|poster/.test(key)) return 'thumb';
+  if (/audio|music|mp3/.test(key) || /\.(mp3|m4a)$/.test(u)) return ['Audio', 'music', 'pink', 'mp3'];
+  if (/video|mp4|nowm|hd|play|download|media/.test(key) || /\.mp4$/.test(u)) return ['Video', 'video', 'green', 'mp4'];
+  if (/image|photo|slide/.test(key) || /\.(jpe?g|png|webp)$/.test(u)) return ['Foto', 'image', '', 'jpg'];
+  return null;
+}
+
+async function save(e, a, ext) {
+  if (a.dataset.direct) return; // ketukan kedua membuka link langsung
+  e.preventDefault();
+  const label = a.lastChild, old = label.textContent;
+  label.textContent = 'Mengunduh...';
+  try {
+    const r = await fetch(a.href);
+    if (!r.ok) throw 0;
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(await r.blob());
+    link.download = 'nexagrab-' + Date.now() + '.' + ext;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    label.textContent = old;
+  } catch {
+    a.dataset.direct = 1;
+    label.textContent = 'Ketuk lagi untuk membuka file';
+  }
+}
+
+function raw(data) {
+  const d = el('details', 'box');
+  const pre = el('pre', '', '', JSON.stringify(data, null, 2));
+  d.append(el('summary', '', '', 'Lihat respons JSON'), pre);
+  return d;
+}
+
+function showError(title, msg, wait, data) {
+  const box = el('div', 'box err');
+  box.append(el('h2', '', 'triangle-alert', title), el('p', '', '', msg));
+  const list = el('div', 'list');
+  const btn = el('button', 'btn pink', 'rotate-cw', 'Coba lagi');
+  btn.onclick = () => $('form').requestSubmit();
+  list.append(btn);
+  box.append(list);
+  $('out').replaceChildren(box, ...(data ? [raw(data)] : []));
+  if (wait > 0) {
+    const label = btn.lastChild;
+    btn.disabled = true;
+    const tick = () => {
+      label.textContent = 'Coba lagi dalam ' + wait + ' detik';
+      if (wait-- <= 0) { clearInterval(timer); btn.disabled = false; label.textContent = 'Coba lagi'; }
+    };
+    tick(); timer = setInterval(tick, 1000);
+  }
+}
+
+function showResult(data, input) {
+  const { links, title } = walk(data);
+  let thumb;
+  const seen = new Set([input]), files = [];
+  for (const l of links) {
+    const k = kind(l);
+    if (k === 'thumb') thumb ||= l.url;
+    else if (k && !seen.has(l.url)) { seen.add(l.url); files.push([l, k]); }
+  }
+  if (!files.length) return showError('Media tidak ditemukan', 'Cek respons JSON di bawah, lalu sesuaikan fungsi kind().', 0, data);
+
+  const box = el('div', 'box');
+  if (thumb) { const img = el('img'); img.src = thumb; img.alt = 'Pratinjau'; img.referrerPolicy = 'no-referrer'; img.onerror = () => img.remove(); box.append(img); }
+  box.append(el('h2', '', 'circle-check', title || 'Media siap diunduh'));
+  const list = el('div', 'list');
+  files.forEach(([l, [name, icon, color, ext]], i) => {
+    const a = el('a', 'btn ' + color, icon);
+    a.append(el('span', '', '', 'Unduh ' + name.toLowerCase() + ' ' + (i + 1)));
+    a.href = l.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    a.onclick = e => save(e, a, ext);
+    list.append(a);
+  });
+  box.append(list);
+  $('out').replaceChildren(box, raw(data));
+}
+
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  clearInterval(timer);
+  const input = $('url').value.trim(), go = $('go');
+  go.disabled = true; go.classList.add('spin');
+  go.replaceChildren(el('i'), 'Memproses'); go.firstChild.dataset.lucide = 'loader-circle'; icons();
+  $('out').replaceChildren();
+  const ctrl = new AbortController(), limit = setTimeout(() => ctrl.abort(), 30000);
+  try {
+    // Pakai proxy sendiri dulu; kalau hosting tidak punya proxy, panggil API langsung
+    const q = encodeURIComponent(input), opt = { signal: ctrl.signal };
+    let res = await fetch('api/aio?url=' + q, opt).catch(() => null);
+    if (!res || (res.status === 404 && !res.headers.get('content-type')?.includes('json'))) res = await fetch(API + q, opt);
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || data.cloudflare_error || data.success === false || data.status === false) {
+      const down = res.status >= 500;
+      showError(
+        down ? 'Server API sedang bermasalah (' + res.status + ')' : 'Gagal mengambil media',
+        down ? 'Gangguan ada di server Nexa. Tunggu sebentar lalu coba lagi.' : (data?.message || data?.detail || 'Periksa link Anda.'),
+        Number(data?.retry_after) || 0, data);
+    } else showResult(data, input);
+  } catch {
+    showError('Tidak bisa terhubung', 'Periksa internet. Jika tetap gagal, API mungkin mati atau memblokir CORS.', 0);
+  } finally {
+    clearTimeout(limit);
+    go.disabled = false; go.classList.remove('spin');
+    go.replaceChildren(el('i'), 'Ambil media'); go.firstChild.dataset.lucide = 'search';
+    icons();
+  }
+};
+
+$('paste').onclick = async () => {
+  try { $('url').value = (await navigator.clipboard.readText()).trim(); }
+  catch { $('url').focus(); $('url').placeholder = 'Tekan lama, lalu pilih Tempel'; }
+};
+
+icons();
+</script>
+</body>
+</html>
